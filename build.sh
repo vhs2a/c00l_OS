@@ -34,8 +34,10 @@ lb clean --purge || true
 echo "==> Configuring Debian Bookworm amd64..."
 lb config \
     --ignore-system-defaults \
+    --mode debian \
     --architecture amd64 \
     --distribution bookworm \
+    --syslinux-theme live-build \
     --linux-packages linux-image \
     --initramfs live-boot \
     --initsystem systemd \
@@ -49,6 +51,18 @@ lb config \
     --binary-images iso-hybrid \
     --iso-application c00l_OS \
     --iso-volume c00l_OS
+
+# Fail early if the Ubuntu runner's live-build defaults leaked into the
+# generated configuration. Debian images must use Debian mode and the
+# built-in live-build syslinux theme (not Ubuntu Oneiric theme packages).
+grep -Fxq 'LB_MODE="debian"' config/common || {
+    echo "ERROR: live-build did not select Debian mode." >&2
+    exit 1
+}
+grep -Fxq 'LB_SYSLINUX_THEME="live-build"' config/binary || {
+    echo "ERROR: live-build did not select its built-in syslinux theme." >&2
+    exit 1
+}
 
 echo "==> Building ISO; full output is saved to $LOG"
 if ! lb build 2>&1 | tee "$LOG"; then
