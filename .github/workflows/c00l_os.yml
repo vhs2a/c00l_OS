@@ -2,8 +2,7 @@ name: Build c00l_OS ISO
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +16,7 @@ jobs:
   build:
     name: Build bootable ISO
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
       - name: Check out repository
@@ -27,36 +26,28 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            live-build \
-            live-boot \
-            live-config \
-            xorriso \
-            debootstrap
+            live-build live-boot live-config debootstrap xorriso \
+            debian-archive-keyring ca-certificates
 
-      - name: Check build files
+      - name: Validate project layout
         run: |
-          test -f build.sh || {
-            echo "::error::build.sh was not found in the repository root."
-            exit 1
-          }
-          test -d live-build || {
-            echo "::error::The live-build directory was not found. Add your live-build configuration to the repository."
-            exit 1
-          }
+          test -s build.sh
+          test -d live-build/config
+          test -s live-build/config/package-lists/c00l-os.list.chroot
+          test -d live-build/config/hooks/live
 
       - name: Build c00l_OS
         run: sudo bash ./build.sh
 
-      - name: Verify ISO
+      - name: Verify ISO and checksum
+        if: success()
         run: |
-          test -s out/c00l_OS.iso || {
-            echo "::error::Build completed without producing out/c00l_OS.iso"
-            exit 1
-          }
+          test -s out/c00l_OS.iso
           ls -lh out/c00l_OS.iso
           sha256sum out/c00l_OS.iso | tee out/c00l_OS.iso.sha256
 
-      - name: Upload ISO artifact
+      - name: Upload bootable ISO
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: c00l_OS-bootable-ISO
@@ -64,4 +55,13 @@ jobs:
             out/c00l_OS.iso
             out/c00l_OS.iso.sha256
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build log on failure
+        if: always() && failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c00l_OS-build-logs
+          path: build.log
+          if-no-files-found: warn
           retention-days: 14
