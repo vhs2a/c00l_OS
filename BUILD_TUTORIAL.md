@@ -39,8 +39,8 @@ Writing an ISO to a USB drive normally erases the selected drive. Double-check t
 
 ## Troubleshooting
 
-- **Package not found:** check that the package exists in Debian Bookworm. This project uses the Bookworm WebKitGTK 4.0 introspection package, `gir1.2-webkit2-4.0`.
-- **Build fails:** inspect `build.log` locally or download the build-log artifact from GitHub Actions.
+- **Package not found:** check that the package exists in Debian Bookworm. This project uses the Bookworm WebKitGTK 4.0 introspection package, `gir1.2-webkit2-4.0`. The build script explicitly selects Debian's `linux-image` kernel package; do not replace it with Ubuntu's `linux-generic`.
+- **Build fails:** inspect `build.log` locally or download the build-log artifact from GitHub Actions. `xcursorgen` is supplied by `x11-apps` in this package set and should not be listed as a separate package.
 - **Black screen:** inspect LightDM and X session logs from a text console.
 - **No sound:** check that the VM has an audio device enabled.
 - **Wi-Fi:** use NetworkManager tools such as `nmcli` to inspect and connect to a network.
