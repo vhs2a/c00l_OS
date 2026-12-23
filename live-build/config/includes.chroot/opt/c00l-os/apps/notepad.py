@@ -176,6 +176,9 @@ class Notepad:
             return False
         if resp:
             self.save_file()
+            # A cancelled Save As dialog leaves the document dirty; do not
+            # close or replace the document in that case.
+            return not self.dirty
         return True
 
     def on_close(self):
