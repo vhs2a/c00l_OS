@@ -35,6 +35,15 @@ jobs:
           test -d live-build/config
           test -s live-build/config/package-lists/c00l-os.list.chroot
           test -d live-build/config/hooks/live
+          python3 - <<'PY'
+          from pathlib import Path
+          sources = list(Path("live-build/config/includes.chroot/opt/c00l-os/apps").glob("*.py"))
+          sources.append(Path("live-build/config/includes.chroot/usr/local/sbin/c00l-os-firstboot"))
+          for source in sources:
+              compile(source.read_text(encoding="utf-8"), str(source), "exec")
+          print(f"Validated Python syntax in {len(sources)} files.")
+          PY
+          sudo visudo -cf live-build/config/includes.chroot/etc/sudoers.d/c00l-os
 
       - name: Build c00l_OS
         run: sudo bash ./build.sh
