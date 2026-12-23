@@ -38,6 +38,7 @@ lb config \
     --distribution bookworm \
     --linux-packages linux-image \
     --initramfs live-boot \
+    --initsystem systemd \
     --archive-areas "main contrib non-free non-free-firmware" \
     --mirror-bootstrap "http://deb.debian.org/debian" \
     --mirror-chroot "http://deb.debian.org/debian" \
