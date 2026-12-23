@@ -47,28 +47,23 @@ def linux_user_exists(name):
 def create_or_update_user(username, password):
     """Real account creation. Returns (ok, error_message)."""
     try:
+        # Never change the password of an existing system or live-session
+        # account just because its name was entered in the setup wizard.
         if linux_user_exists(username):
-            subprocess.run(
-                ["sudo", "-n", "chpasswd"],
-                input=f"{username}:{password}\n",
-                text=True,
-                check=True,
-                capture_output=True,
-            )
-        else:
-            subprocess.run(
-                ["sudo", "-n", "useradd", "-m", "-s", "/bin/bash", "-G", "sudo", username],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            subprocess.run(
-                ["sudo", "-n", "chpasswd"],
-                input=f"{username}:{password}\n",
-                text=True,
-                check=True,
-                capture_output=True,
-            )
+            return False, "That username already exists. Please choose another one."
+        subprocess.run(
+            ["sudo", "-n", "useradd", "-m", "-s", "/bin/bash", "-G", "sudo", username],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(
+            ["sudo", "-n", "chpasswd"],
+            input=f"{username}:{password}\n",
+            text=True,
+            check=True,
+            capture_output=True,
+        )
         return True, None
     except subprocess.CalledProcessError as e:
         msg = (e.stderr or e.stdout or str(e)).strip()
@@ -164,6 +159,9 @@ class Wizard:
             name = entry.get().strip().lower()
             if not USERNAME_RE.match(name):
                 err.configure(text="lowercase letters/numbers/_/- only, must start with a letter or _")
+                return
+            if linux_user_exists(name):
+                err.configure(text="that username already exists; choose another")
                 return
             self.data["username"] = name
             sound_util.play("button")
