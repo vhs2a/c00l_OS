@@ -45,7 +45,7 @@ def main():
     password = request.get("password", "")
     if not isinstance(username, str) or not USERNAME_RE.fullmatch(username):
         raise RuntimeError("Invalid username.")
-    if not isinstance(password, str) or len(password) < 4 or any(c in password for c in "\\r\\n:"):
+    if not isinstance(password, str) or len(password) < 4 or any(c in password for c in "\r\n:"):
         raise RuntimeError("Invalid password.")
     try:
         pwd.getpwnam(username)
@@ -73,7 +73,7 @@ def main():
         config["setup_done"] = True
         os.chown(CONFIG_DIR, account.pw_uid, account.pw_gid)
         os.chmod(CONFIG_DIR, 0o755)
-        atomic_write(CONFIG_FILE, json.dumps(config, indent=2) + "\\n", 0o644,
+        atomic_write(CONFIG_FILE, json.dumps(config, indent=2) + "\n", 0o644,
                      account.pw_uid, account.pw_gid)
 
         with open(LIGHTDM_FILE, encoding="utf-8") as stream:
@@ -90,7 +90,7 @@ def main():
         lightdm_changed = True
 
         with open(MARKER, "w", encoding="utf-8") as stream:
-            stream.write("1\\n")
+            stream.write("1\n")
         os.chown(MARKER, 0, 0)
         os.chmod(MARKER, 0o444)
         marker_created = True
@@ -104,13 +104,12 @@ def main():
         if account_created:
             subprocess.run(["/usr/sbin/userdel", "-r", username],
                            text=True, capture_output=True)
-        # Keep setup incomplete if the transition did not finish.
         if os.path.isfile(CONFIG_FILE):
             try:
                 with open(CONFIG_FILE, encoding="utf-8") as stream:
                     config = json.load(stream)
                 config["setup_done"] = False
-                atomic_write(CONFIG_FILE, json.dumps(config, indent=2) + "\\n",
+                atomic_write(CONFIG_FILE, json.dumps(config, indent=2) + "\n",
                              0o644, 0, 0)
                 os.chown(CONFIG_DIR, 0, 0)
             except Exception:
