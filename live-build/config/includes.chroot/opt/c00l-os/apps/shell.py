@@ -44,32 +44,22 @@ def linux_user_exists(name):
         return False
 
 
-def create_or_update_user(username, password):
-    """Real account creation. Returns (ok, error_message)."""
+def complete_first_boot(username, password):
+    """Create the real account and hand the login screen over to it."""
     try:
-        # Never change the password of an existing system or live-session
-        # account just because its name was entered in the setup wizard.
-        if linux_user_exists(username):
-            return False, "That username already exists. Please choose another one."
         subprocess.run(
-            ["sudo", "-n", "useradd", "-m", "-s", "/bin/bash", "-G", "sudo", username],
+            ["sudo", "-n", "/usr/local/sbin/c00l-os-firstboot"],
+            input=json.dumps({"username": username, "password": password}),
             check=True,
             capture_output=True,
             text=True,
-        )
-        subprocess.run(
-            ["sudo", "-n", "chpasswd"],
-            input=f"{username}:{password}\n",
-            text=True,
-            check=True,
-            capture_output=True,
         )
         return True, None
     except subprocess.CalledProcessError as e:
         msg = (e.stderr or e.stdout or str(e)).strip()
         return False, msg
     except FileNotFoundError:
-        return False, "sudo/useradd not found on this system"
+        return False, "The first-boot handoff helper is missing."
 
 
 class Wizard:
@@ -283,28 +273,28 @@ class Wizard:
         self.root.after(100, self._do_finish)
 
     def _do_finish(self):
-        ok, err = create_or_update_user(self.data["username"], self.data["password"])
-        if not ok:
-            messagebox.showerror("c00l_OS setup", f"Couldn't create the account:\n{err}\n\nPlease try a different username.")
-            self.show_step("username")
-            return
         cfg = theme.load_config()
         cfg.update(
             {
                 "username": self.data["username"],
                 "accent": self.data["accent"],
                 "sound": self.data["sound"],
-                "setup_done": True,
+                "setup_done": False,
             }
         )
         theme.save_config(cfg)
-        try:
-            with open("/etc/c00l-os/.setup_done", "w") as f:
-                f.write("1")
-        except Exception:
-            pass
         sound_util.play("boot")
-        self.on_done()
+        ok, err = complete_first_boot(self.data["username"], self.data["password"])
+        if not ok:
+            messagebox.showerror(
+                "c00l_OS setup",
+                f"Couldn't finish account setup:\n{err}\n\nPlease try again.",
+            )
+            self.show_step("username")
+            return
+        # The privileged helper restarts LightDM, ending this temporary
+        # c00l session and returning to the greeter for the new account.
+
 
 
 class Panel:
