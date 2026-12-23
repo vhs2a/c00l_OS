@@ -4,10 +4,9 @@ shell.py -- the c00l_OS session leader.
 
 On first boot (no /etc/c00l-os/.setup_done marker) this shows a fullscreen
 setup wizard: choose a username, a password, an accent color and whether
-sound is on. "Finish" actually creates that Linux user for real
-(useradd + chpasswd via passwordless sudo granted to the live bootstrap
-account -- see /etc/sudoers.d/c00l-os), copies the themed skeleton into
-their home directory, and writes /etc/c00l-os/config.json.
+sound is on. "Finish" invokes a root-owned, one-shot helper to create the Linux user,
+write /etc/c00l-os/config.json, disable bootstrap autologin, and return
+to the LightDM greeter so the new account can start the real desktop session.
 
 It then turns itself into the desktop panel/taskbar: start menu, running
 clock, welcome label and a sound toggle. Openbox (already running,
