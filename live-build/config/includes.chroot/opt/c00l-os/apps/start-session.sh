@@ -1,7 +1,7 @@
 #!/bin/sh
-# Launched by lightdm (via /usr/share/xsessions/c00l-os.desktop) once the
-# c00l user is auto-logged in. Starts the window manager, then hands off
-# to shell.py, which is itself the wizard-or-panel session leader.
+# Launched by LightDM for either the temporary first-boot session or the
+# user's normal desktop login. Starts Openbox, then hands off to shell.py,
+# which selects the setup wizard or desktop panel based on saved config.
 export XCURSOR_THEME=c00l-os-cursors
 export XCURSOR_SIZE=32
 
