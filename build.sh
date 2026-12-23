@@ -25,11 +25,38 @@ apt-get install -y --no-install-recommends \
 # Some packaged live-build versions still look for Contents-amd64.gz directly
 # under dists/<suite>/, but Debian publishes it under dists/<suite>/main/.
 # Correct that stale lookup in the installed helper before starting the build.
-LIVE_BUILD_KERNEL_SCRIPT="$(dpkg -L live-build | grep -m1 '/lb_chroot_linux-image
+LIVE_BUILD_KERNEL_SCRIPT="$(dpkg -L live-build | grep 'lb_chroot_linux-image$' | head -n1)"
+[[ -n "$LIVE_BUILD_KERNEL_SCRIPT" && -f "$LIVE_BUILD_KERNEL_SCRIPT" ]] || {
+    echo "ERROR: could not locate live-build's lb_chroot_linux-image helper." >&2
+    exit 1
+}
+python3 - "$LIVE_BUILD_KERNEL_SCRIPT" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+lookups = (
+    '${LB_PARENT_MIRROR_CHROOT}/dists/${LB_PARENT_DISTRIBUTION}/Contents-${LB_ARCHITECTURES}.gz',
+    '${LB_MIRROR_CHROOT}/dists/${LB_DISTRIBUTION}/Contents-${LB_ARCHITECTURES}.gz',
+)
+updated = source
+for lookup in lookups:
+    updated = updated.replace(lookup, lookup.replace("/Contents-", "/main/Contents-"))
+
+if updated == source and "/main/Contents-" not in source:
+    raise SystemExit("ERROR: unrecognized Contents index URL in live-build helper.")
+if updated != source:
+    path.write_text(updated, encoding="utf-8")
+    print(f"Patched Debian Contents index path in {path}")
+else:
+    print(f"Debian Contents index path is already correct in {path}")
+PY
+
+[[ -s /usr/share/keyrings/debian-archive-keyring.gpg ]] || {
     echo "ERROR: Debian archive keyring is missing." >&2
     exit 1
 }
-
 echo "==> Cleaning previous live-build state..."
 cd "$WORK"
 lb clean --purge || true
