@@ -1,47 +1,37 @@
-#!/bin/bash
-# Builds c00l_OS into a bootable Debian Bookworm ISO using live-build.
-# Run as root on Debian/Ubuntu with internet access.
-set -euo pipefail
+#!/usr/bin/env bash
+# Build c00l_OS into a bootable Debian Bookworm amd64 hybrid ISO.
+set -Eeuo pipefail
 
-if [ "$(id -u)" -ne 0 ]; then
-    echo "Please run this as root (sudo ./build.sh)" >&2
+if [[ "$(id -u)" -ne 0 ]]; then
+    echo "ERROR: run with sudo: sudo bash ./build.sh" >&2
     exit 1
 fi
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$HERE"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+WORK="$ROOT/live-build"
+OUT="$ROOT/out"
+LOG="$ROOT/build.log"
 
-echo "==> Checking/installing live-build dependencies..."
-if ! command -v lb >/dev/null 2>&1 \
-    || ! command -v debootstrap >/dev/null 2>&1 \
-    || ! command -v xorriso >/dev/null 2>&1 \
-    || [ ! -s /usr/share/keyrings/debian-archive-keyring.gpg ]; then
-    apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y \
-        live-build \
-        live-boot \
-        live-config \
-        debootstrap \
-        xorriso \
-        debian-archive-keyring \
-        ca-certificates
-fi
+[[ -d "$WORK/config" ]] || { echo "ERROR: missing $WORK/config" >&2; exit 1; }
+mkdir -p "$OUT"
 
-if [ ! -s /usr/share/keyrings/debian-archive-keyring.gpg ]; then
-    echo "Error: Debian archive signing keyring is still missing." >&2
+export DEBIAN_FRONTEND=noninteractive
+echo "==> Installing live-build requirements..."
+apt-get update
+apt-get install -y --no-install-recommends \
+    live-build live-boot live-config debootstrap xorriso \
+    debian-archive-keyring ca-certificates
+
+[[ -s /usr/share/keyrings/debian-archive-keyring.gpg ]] || {
+    echo "ERROR: Debian archive keyring is missing." >&2
     exit 1
-fi
+}
 
-if [ ! -d "$HERE/live-build" ]; then
-    echo "Error: expected directory '$HERE/live-build' was not found." >&2
-    exit 1
-fi
-
-echo "==> Cleaning any previous build state..."
-cd "$HERE/live-build"
+echo "==> Cleaning previous live-build state..."
+cd "$WORK"
 lb clean --purge || true
 
-echo "==> Configuring Debian Bookworm (amd64) with official Debian mirrors..."
+echo "==> Configuring Debian Bookworm amd64..."
 lb config \
     --ignore-system-defaults \
     --architecture amd64 \
@@ -52,24 +42,23 @@ lb config \
     --mirror-binary "http://deb.debian.org/debian" \
     --mirror-chroot-security "http://security.debian.org/debian-security" \
     --mirror-binary-security "http://security.debian.org/debian-security" \
-    --keyring-packages "debian-archive-keyring" \
+    --keyring-packages debian-archive-keyring \
     --binary-images iso-hybrid \
-    --iso-application "c00l_OS" \
-    --iso-volume "c00l_OS"
+    --iso-application c00l_OS \
+    --iso-volume c00l_OS
 
-echo "==> Building the ISO (internet access required)..."
-lb build
-
-ISO="$(find . -maxdepth 1 -type f -name 'live-image-*.hybrid.iso' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
-if [ -z "$ISO" ] || [ ! -s "$ISO" ]; then
-    echo "Build finished but no non-empty hybrid ISO was found." >&2
-    echo "Check the live-build output above for the first error." >&2
+echo "==> Building ISO; full output is saved to $LOG"
+if ! lb build 2>&1 | tee "$LOG"; then
+    echo "ERROR: live-build failed. See $LOG for the complete build log." >&2
     exit 1
 fi
 
-mkdir -p "$HERE/out"
-mv "$ISO" "$HERE/out/c00l_OS.iso"
+ISO="$(find . -maxdepth 1 -type f -name 'live-image-*.hybrid.iso' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+[[ -n "$ISO" && -s "$ISO" ]] || {
+    echo "ERROR: live-build finished without producing a non-empty hybrid ISO." >&2
+    exit 1
+}
 
-echo
-echo "==> Done! Your ISO is at: $HERE/out/c00l_OS.iso"
-echo "    Test it in VirtualBox/QEMU/VMware or write it to USB with Rufus."
+install -m 0644 "$ISO" "$OUT/c00l_OS.iso"
+sha256sum "$OUT/c00l_OS.iso" | tee "$OUT/c00l_OS.iso.sha256"
+echo "==> SUCCESS: $OUT/c00l_OS.iso"
