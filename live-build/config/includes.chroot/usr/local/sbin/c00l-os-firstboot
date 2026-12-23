@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Privileged, one-shot first-boot account creation and LightDM handoff."""
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import tempfile
+
+USERNAME_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+CONFIG_DIR = "/etc/c00l-os"
+CONFIG_FILE = CONFIG_DIR + "/config.json"
+MARKER = CONFIG_DIR + "/.setup_done"
+LIGHTDM_FILE = "/etc/lightdm/lightdm.conf.d/50-c00l-os.conf"
+
+
+def run(args, **kwargs):
+    return subprocess.run(args, check=True, text=True, capture_output=True, **kwargs)
+
+
+def atomic_write(path, content, mode, uid=0, gid=0):
+    directory = os.path.dirname(path)
+    fd, temp_path = tempfile.mkstemp(prefix=".c00l-os-", dir=directory, text=True)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chown(temp_path, uid, gid)
+        os.chmod(temp_path, mode)
+        os.replace(temp_path, path)
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+
+def main():
+    if os.geteuid() != 0:
+        raise RuntimeError("This helper must run as root.")
+    if os.path.exists(MARKER):
+        raise RuntimeError("First-boot setup has already been completed.")
+    request = json.load(sys.stdin)
+    username = request.get("username", "")
+    password = request.get("password", "")
+    if not isinstance(username, str) or not USERNAME_RE.fullmatch(username):
+        raise RuntimeError("Invalid username.")
+    if not isinstance(password, str) or len(password) < 4 or any(c in password for c in "\\r\\n:"):
+        raise RuntimeError("Invalid password.")
+    try:
+        pwd.getpwnam(username)
+    except KeyError:
+        pass
+    else:
+        raise RuntimeError("That username already exists.")
+
+    account_created = False
+    lightdm_original = None
+    lightdm_changed = False
+    marker_created = False
+    try:
+        run(["/usr/sbin/useradd", "-m", "-s", "/bin/bash", "-G", "sudo", username])
+        account_created = True
+        run(["/usr/sbin/chpasswd"], input=f"{username}:{password}\n")
+
+        account = pwd.getpwnam(username)
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        config = {}
+        if os.path.isfile(CONFIG_FILE):
+            with open(CONFIG_FILE, encoding="utf-8") as stream:
+                config = json.load(stream)
+        config["username"] = username
+        config["setup_done"] = True
+        os.chown(CONFIG_DIR, account.pw_uid, account.pw_gid)
+        os.chmod(CONFIG_DIR, 0o755)
+        atomic_write(CONFIG_FILE, json.dumps(config, indent=2) + "\\n", 0o644,
+                     account.pw_uid, account.pw_gid)
+
+        with open(LIGHTDM_FILE, encoding="utf-8") as stream:
+            lightdm_original = stream.read()
+        updated = "".join(
+            line for line in lightdm_original.splitlines(keepends=True)
+            if not line.lstrip().startswith((
+                "autologin-user=", "autologin-session=", "autologin-user-timeout="
+            ))
+        )
+        if updated == lightdm_original:
+            raise RuntimeError("The expected temporary-account autologin settings were not found.")
+        atomic_write(LIGHTDM_FILE, updated, 0o644)
+        lightdm_changed = True
+
+        with open(MARKER, "w", encoding="utf-8") as stream:
+            stream.write("1\\n")
+        os.chown(MARKER, 0, 0)
+        os.chmod(MARKER, 0o444)
+        marker_created = True
+
+        run(["/usr/bin/systemctl", "restart", "lightdm"])
+    except Exception:
+        if lightdm_changed and lightdm_original is not None:
+            atomic_write(LIGHTDM_FILE, lightdm_original, 0o644)
+        if marker_created and os.path.exists(MARKER):
+            os.unlink(MARKER)
+        if account_created:
+            subprocess.run(["/usr/sbin/userdel", "-r", username],
+                           text=True, capture_output=True)
+        # Keep setup incomplete if the transition did not finish.
+        if os.path.isfile(CONFIG_FILE):
+            try:
+                with open(CONFIG_FILE, encoding="utf-8") as stream:
+                    config = json.load(stream)
+                config["setup_done"] = False
+                atomic_write(CONFIG_FILE, json.dumps(config, indent=2) + "\\n",
+                             0o644, 0, 0)
+                os.chown(CONFIG_DIR, 0, 0)
+            except Exception:
+                pass
+        raise
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(f"c00l_OS first-boot handoff failed: {error}", file=sys.stderr)
+        sys.exit(1)
