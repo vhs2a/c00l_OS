@@ -9,7 +9,6 @@ lightdm
 feh
 dbus-x11
 x11-xserver-utils
-xcursorgen
 
 # Our apps (Python/Tk + GTK/WebKit browser)
 python3
