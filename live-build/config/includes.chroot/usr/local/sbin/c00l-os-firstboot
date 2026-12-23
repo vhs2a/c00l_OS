@@ -95,7 +95,8 @@ def main():
         os.chmod(MARKER, 0o444)
         marker_created = True
 
-        run(["/usr/bin/systemctl", "restart", "lightdm"])
+        run(["/usr/bin/systemd-run", "--unit=c00l-os-lightdm-handoff", "--on-active=2s",
+             "/usr/bin/systemctl", "restart", "lightdm"])
     except Exception:
         if lightdm_changed and lightdm_original is not None:
             atomic_write(LIGHTDM_FILE, lightdm_original, 0o644)
