@@ -1,5 +1,4 @@
 # Packages that make up c00l_OS on top of the Debian live base.
-#
 # Window manager + X stack
 openbox
 xserver-xorg
@@ -8,23 +7,27 @@ x11-apps
 xterm
 lightdm
 feh
+dbus-x11
+x11-xserver-utils
+xcursorgen
 
 # Our apps (Python/Tk + GTK/WebKit browser)
 python3
 python3-tk
 python3-gi
 gir1.2-gtk-3.0
-gir1.2-webkit2-4.1
+gir1.2-webkit2-4.0
 
 # Fonts + sound playback
 fonts-dejavu-core
 alsa-utils
+pulseaudio-utils
 
 # Admin bits our apps rely on (sudo rules, networking)
 sudo
 network-manager
 
-# Live-system plumbing (boots from the squashfs, overlay root, etc.)
+# Live-system plumbing
 live-boot
 live-config
 live-config-systemd
